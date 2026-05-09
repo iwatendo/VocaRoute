@@ -1,0 +1,39 @@
+[
+  {
+    "setId": "eldenring_explore",
+    "title": "ELDEN RING - 通常探索",
+    "gameTitle": "ELDEN RING",
+    "scene": "探索",
+    "routes": [
+      {
+        "id": "boss_guide",
+        "keywords": ["ボス攻略", "ボスの倒し方", "boss guide"],
+        "url": "https://example.com/eldenring/boss",
+        "enabled": true,
+        "riskLevel": "low"
+      },
+      {
+        "id": "map",
+        "keywords": ["マップ", "地図", "map"],
+        "url": "https://example.com/eldenring/map",
+        "enabled": true,
+        "riskLevel": "low"
+      }
+    ]
+  },
+  {
+    "setId": "mhwilds_boss",
+    "title": "モンハンワイルズ - ボス戦",
+    "gameTitle": "モンハンワイルズ",
+    "scene": "ボス戦",
+    "routes": [
+      {
+        "id": "build",
+        "keywords": ["おすすめ装備", "装備構成", "build"],
+        "url": "https://example.com/mhwilds/build",
+        "enabled": true,
+        "riskLevel": "low"
+      }
+    ]
+  }
+]
