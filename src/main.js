@@ -10,6 +10,7 @@ const state = {
   sets: [],
   activeSetId: null,
   activeGameTitle: null,
+  activeMainTab: "sets",
   lastDecision: null,
   recognition: null,
   speechReady: false,
@@ -19,10 +20,29 @@ const el = {
   activeSetSummary: document.getElementById("activeSetSummary"),
   gameTabs: document.getElementById("gameTabs"),
   sceneChips: document.getElementById("sceneChips"),
+  manualTitle: document.getElementById("manualTitle"),
+  manualGameTitle: document.getElementById("manualGameTitle"),
+  manualScene: document.getElementById("manualScene"),
+  manualRoutes: document.getElementById("manualRoutes"),
+  addRouteRowBtn: document.getElementById("addRouteRowBtn"),
+  manualSaveBtn: document.getElementById("manualSaveBtn"),
+  manualResetBtn: document.getElementById("manualResetBtn"),
+  manualValidationResult: document.getElementById("manualValidationResult"),
+  routeRowTemplate: document.getElementById("routeRowTemplate"),
+  tabSetsBtn: document.getElementById("tabSetsBtn"),
+  tabVoiceBtn: document.getElementById("tabVoiceBtn"),
+  tabLogsBtn: document.getElementById("tabLogsBtn"),
+  tabCatalogBtn: document.getElementById("tabCatalogBtn"),
+  setsPanel: document.getElementById("setsPanel"),
+  voicePanel: document.getElementById("voicePanel"),
+  logsPanel: document.getElementById("logsPanel"),
+  catalogPanel: document.getElementById("catalogPanel"),
+  setListBody: document.getElementById("setListBody"),
   startBtn: document.getElementById("startBtn"),
   stopBtn: document.getElementById("stopBtn"),
   speechStatus: document.getElementById("speechStatus"),
   speechHint: document.getElementById("speechHint"),
+  liveTranscript: document.getElementById("liveTranscript"),
   recognizedText: document.getElementById("recognizedText"),
   matchedKeyword: document.getElementById("matchedKeyword"),
   similarityScore: document.getElementById("similarityScore"),
@@ -52,7 +72,10 @@ init().catch((error) => {
 async function init() {
   await ensureDb();
   await loadSetsAndState();
+  renderMainTabs();
   renderSetSwitchers();
+  resetManualForm();
+  renderSetList();
   renderActiveSetSummary();
   await renderLogs();
   setupSpeech();
@@ -62,6 +85,22 @@ async function init() {
 function setupEvents() {
   el.startBtn.addEventListener("click", startRecognition);
   el.stopBtn.addEventListener("click", stopRecognition);
+  el.tabSetsBtn.addEventListener("click", () => {
+    state.activeMainTab = "sets";
+    renderMainTabs();
+  });
+  el.tabVoiceBtn.addEventListener("click", () => {
+    state.activeMainTab = "voice";
+    renderMainTabs();
+  });
+  el.tabLogsBtn.addEventListener("click", () => {
+    state.activeMainTab = "logs";
+    renderMainTabs();
+  });
+  el.tabCatalogBtn.addEventListener("click", () => {
+    state.activeMainTab = "catalog";
+    renderMainTabs();
+  });
   el.openTargetBtn.addEventListener("click", () => {
     if (!state.lastDecision?.url) {
       return;
@@ -90,17 +129,79 @@ function setupEvents() {
   el.saveJsonBtn.addEventListener("click", async () => {
     try {
       const parsed = await readJsonInput();
-      validateSetArray(parsed);
-      await saveSetArray(parsed);
+      const autoFilled = await assignMissingIds(parsed);
+      validateSetArray(autoFilled);
+      await saveSetArray(autoFilled);
       await loadSetsAndState();
       renderSetSwitchers();
+      renderSetList();
       renderActiveSetSummary();
-      el.validationResult.textContent = `保存完了: ${parsed.length} セット`;
+      el.validationResult.textContent = `保存完了: ${autoFilled.length} セット`;
       el.validationResult.style.color = "#49e27d";
     } catch (error) {
       el.validationResult.textContent = `保存失敗: ${error.message}`;
       el.validationResult.style.color = "#ff5c7d";
     }
+  });
+
+  el.addRouteRowBtn.addEventListener("click", () => {
+    addManualRouteRow();
+  });
+
+  el.manualRoutes.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    if (!target.classList.contains("route-remove")) {
+      return;
+    }
+
+    target.closest(".route-row")?.remove();
+    if (el.manualRoutes.children.length === 0) {
+      addManualRouteRow();
+    }
+  });
+
+  el.manualResetBtn.addEventListener("click", () => {
+    resetManualForm();
+  });
+
+  el.manualSaveBtn.addEventListener("click", async () => {
+    try {
+      const newSet = await buildSetFromManualForm();
+      validateSetArray([newSet]);
+      await saveSetArray([newSet]);
+      state.activeSetId = newSet.setId;
+      await setState("activeSetId", newSet.setId);
+      await loadSetsAndState();
+      renderSetSwitchers();
+      renderSetList();
+      renderActiveSetSummary();
+      el.manualValidationResult.textContent = `保存完了: ${newSet.title}`;
+      el.manualValidationResult.style.color = "#49e27d";
+    } catch (error) {
+      el.manualValidationResult.textContent = `保存失敗: ${error.message}`;
+      el.manualValidationResult.style.color = "#ff5c7d";
+    }
+  });
+
+  el.setListBody.addEventListener("click", async (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.classList.contains("set-delete")) {
+      return;
+    }
+
+    const setId = target.dataset.setId;
+    if (!setId) {
+      return;
+    }
+
+    await deleteSetById(setId);
+    await loadSetsAndState();
+    renderSetSwitchers();
+    renderSetList();
+    renderActiveSetSummary();
   });
 
   el.jsonFile.addEventListener("change", async (event) => {
@@ -118,6 +219,85 @@ function setupEvents() {
   });
 }
 
+function renderMainTabs() {
+  const isSets = state.activeMainTab === "sets";
+  const isVoice = state.activeMainTab === "voice";
+  const isLogs = state.activeMainTab === "logs";
+  const isCatalog = state.activeMainTab === "catalog";
+
+  el.tabSetsBtn.classList.toggle("active", isSets);
+  el.tabVoiceBtn.classList.toggle("active", isVoice);
+  el.tabLogsBtn.classList.toggle("active", isLogs);
+  el.tabCatalogBtn.classList.toggle("active", isCatalog);
+
+  el.setsPanel.hidden = !isSets;
+  el.voicePanel.hidden = !isVoice;
+  el.logsPanel.hidden = !isLogs;
+  el.catalogPanel.hidden = !isCatalog;
+}
+
+function resetManualForm() {
+  el.manualTitle.value = "";
+  el.manualGameTitle.value = "";
+  el.manualScene.value = "";
+  el.manualRoutes.innerHTML = "";
+  addManualRouteRow();
+  el.manualValidationResult.textContent = "入力待ち";
+  el.manualValidationResult.style.color = "";
+}
+
+function addManualRouteRow(seed = null) {
+  const fragment = el.routeRowTemplate.content.cloneNode(true);
+  const row = fragment.querySelector(".route-row");
+  if (!row) {
+    return;
+  }
+
+  if (seed) {
+    row.querySelector(".route-keywords").value = Array.isArray(seed.keywords) ? seed.keywords.join(", ") : "";
+    row.querySelector(".route-url").value = seed.url || "";
+    row.querySelector(".route-risk").value = seed.riskLevel || "low";
+    row.querySelector(".route-enabled").checked = Boolean(seed.enabled ?? true);
+  }
+
+  el.manualRoutes.appendChild(fragment);
+}
+
+async function buildSetFromManualForm() {
+  const routes = [];
+  const routeRows = Array.from(el.manualRoutes.querySelectorAll(".route-row"));
+  const routeIdNumbers = await allocateIdNumbers("route", routeRows.length);
+  const setIdNumber = (await allocateIdNumbers("set", 1))[0];
+
+  for (let i = 0; i < routeRows.length; i += 1) {
+    const row = routeRows[i];
+    const keywords = row
+      .querySelector(".route-keywords")
+      .value.split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const url = row.querySelector(".route-url").value.trim();
+    const riskLevel = row.querySelector(".route-risk").value;
+    const enabled = row.querySelector(".route-enabled").checked;
+
+    routes.push({
+      id: formatId("route", routeIdNumbers[i]),
+      keywords,
+      url,
+      enabled,
+      riskLevel,
+    });
+  }
+
+  return {
+    setId: formatId("set", setIdNumber),
+    title: el.manualTitle.value.trim(),
+    gameTitle: el.manualGameTitle.value.trim(),
+    scene: el.manualScene.value.trim(),
+    routes,
+  };
+}
+
 function setupSpeech() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -129,11 +309,12 @@ function setupSpeech() {
 
   const recognition = new SpeechRecognition();
   recognition.lang = "ja-JP";
-  recognition.interimResults = false;
+  recognition.interimResults = true;
   recognition.continuous = true;
 
   recognition.onstart = () => {
     setStatus("listening", "認識中");
+    el.liveTranscript.textContent = "聞き取りを開始しました...";
     el.startBtn.disabled = true;
     el.stopBtn.disabled = false;
   };
@@ -151,9 +332,22 @@ function setupSpeech() {
   };
 
   recognition.onresult = async (event) => {
-    const transcript = event.results[event.results.length - 1][0].transcript.trim();
-    const confidence = Number(event.results[event.results.length - 1][0].confidence || 0).toFixed(2);
-    await handleTranscript(transcript, Number(confidence));
+    renderRealtimeTranscript(event.results);
+
+    for (let i = event.resultIndex; i < event.results.length; i += 1) {
+      const result = event.results[i];
+      if (!result.isFinal) {
+        continue;
+      }
+
+      const transcript = result[0].transcript.trim();
+      if (!transcript) {
+        continue;
+      }
+
+      const confidence = Number(Number(result[0].confidence || 0).toFixed(2));
+      await handleTranscript(transcript, confidence);
+    }
   };
 
   state.recognition = recognition;
@@ -174,6 +368,20 @@ function startRecognition() {
 
 function stopRecognition() {
   state.recognition?.stop();
+}
+
+function renderRealtimeTranscript(results) {
+  const parts = [];
+
+  for (let i = 0; i < results.length; i += 1) {
+    const text = results[i][0].transcript.trim();
+    if (!text) {
+      continue;
+    }
+    parts.push(results[i].isFinal ? text : `${text} ...`);
+  }
+
+  el.liveTranscript.textContent = parts.length > 0 ? parts.slice(-8).join(" / ") : "ここにリアルタイムで表示されます";
 }
 
 async function handleTranscript(text, confidence) {
@@ -359,6 +567,30 @@ function renderSetSwitchers() {
   });
 }
 
+function renderSetList() {
+  el.setListBody.innerHTML = "";
+
+  if (state.sets.length === 0) {
+    const row = document.createElement("tr");
+    row.innerHTML = '<td colspan="6" class="empty">登録セットはありません</td>';
+    el.setListBody.appendChild(row);
+    return;
+  }
+
+  state.sets.forEach((set) => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${escapeHtml(set.setId)}</td>
+      <td>${escapeHtml(set.title)}</td>
+      <td>${escapeHtml(set.gameTitle)}</td>
+      <td>${escapeHtml(set.scene)}</td>
+      <td>${Array.isArray(set.routes) ? set.routes.length : 0}</td>
+      <td><button class="btn ghost set-delete" data-set-id="${escapeHtml(set.setId)}" type="button">削除</button></td>
+    `;
+    el.setListBody.appendChild(row);
+  });
+}
+
 function renderActiveSetSummary() {
   const active = getActiveSet();
   if (!active) {
@@ -510,6 +742,45 @@ async function readJsonInput() {
   }
 }
 
+async function assignMissingIds(sets) {
+  if (!Array.isArray(sets)) {
+    return sets;
+  }
+
+  const setMissing = sets.filter((set) => !set?.setId).length;
+  const routeMissing = sets.reduce((sum, set) => {
+    if (!Array.isArray(set?.routes)) {
+      return sum;
+    }
+    return sum + set.routes.filter((route) => !route?.id).length;
+  }, 0);
+
+  const setIds = await allocateIdNumbers("set", setMissing);
+  const routeIds = await allocateIdNumbers("route", routeMissing);
+
+  let setCursor = 0;
+  let routeCursor = 0;
+
+  return sets.map((set) => {
+    const nextSetId = set?.setId || formatId("set", setIds[setCursor++]);
+    const routes = Array.isArray(set?.routes)
+      ? set.routes.map((route) => {
+          if (route?.id) {
+            return route;
+          }
+          const id = formatId("route", routeIds[routeCursor++]);
+          return { ...route, id };
+        })
+      : set?.routes;
+
+    return {
+      ...set,
+      setId: nextSetId,
+      routes,
+    };
+  });
+}
+
 function validateSetArray(data) {
   if (!Array.isArray(data)) {
     throw new Error("最上位は配列である必要があります");
@@ -559,8 +830,6 @@ async function saveSetArray(sets) {
   const tx = db.transaction([STORE_SETS, STORE_STATE], "readwrite");
   const setsStore = tx.objectStore(STORE_SETS);
 
-  await requestToPromise(setsStore.clear());
-
   const now = new Date().toISOString();
   for (const set of sets) {
     await requestToPromise(
@@ -571,7 +840,8 @@ async function saveSetArray(sets) {
     );
   }
 
-  const active = sets[0]?.setId || null;
+  const previousActive = await requestToPromise(tx.objectStore(STORE_STATE).get("activeSetId"));
+  const active = previousActive?.value ?? sets[0]?.setId ?? null;
   await requestToPromise(tx.objectStore(STORE_STATE).put({ key: "activeSetId", value: active, updatedAt: now }));
 
   await transactionDone(tx);
@@ -633,6 +903,40 @@ async function getState(key) {
   const data = await requestToPromise(tx.objectStore(STORE_STATE).get(key));
   await transactionDone(tx);
   return data?.value ?? null;
+}
+
+async function deleteSetById(setId) {
+  const db = await openDb();
+  const tx = db.transaction([STORE_SETS, STORE_STATE], "readwrite");
+  await requestToPromise(tx.objectStore(STORE_SETS).delete(setId));
+
+  const active = await requestToPromise(tx.objectStore(STORE_STATE).get("activeSetId"));
+  if (active?.value === setId) {
+    await requestToPromise(tx.objectStore(STORE_STATE).put({ key: "activeSetId", value: null, updatedAt: new Date().toISOString() }));
+  }
+
+  await transactionDone(tx);
+}
+
+async function allocateIdNumbers(kind, count) {
+  if (!count || count < 1) {
+    return [];
+  }
+
+  const db = await openDb();
+  const tx = db.transaction(STORE_STATE, "readwrite");
+  const key = `counter:${kind}`;
+  const current = await requestToPromise(tx.objectStore(STORE_STATE).get(key));
+  const start = Number(current?.value || 0);
+  const end = start + count;
+  await requestToPromise(tx.objectStore(STORE_STATE).put({ key, value: end, updatedAt: new Date().toISOString() }));
+  await transactionDone(tx);
+
+  return Array.from({ length: count }, (_, index) => start + index + 1);
+}
+
+function formatId(kind, number) {
+  return `${kind}_${String(number).padStart(4, "0")}`;
 }
 
 async function addLog(payload) {

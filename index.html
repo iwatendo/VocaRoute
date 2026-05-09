@@ -24,16 +24,60 @@
         <div class="active-set" id="activeSetSummary">読み込み中...</div>
       </header>
 
-      <section class="set-switch panel">
+      <nav class="main-tabs panel" aria-label="メインタブ">
+        <button id="tabSetsBtn" class="main-tab active" data-tab="sets" type="button">JSONセット切り替え</button>
+        <button id="tabVoiceBtn" class="main-tab" data-tab="voice" type="button">音声認識／結果判定</button>
+        <button id="tabLogsBtn" class="main-tab" data-tab="logs" type="button">実行ログ</button>
+        <button id="tabCatalogBtn" class="main-tab" data-tab="catalog" type="button">登録セット一覧</button>
+      </nav>
+
+      <section id="setsPanel" class="set-switch panel tab-panel active" data-panel="sets">
         <div class="section-head">
           <h2>JSONセット切替</h2>
           <button id="openImportBtn" class="btn ghost">JSON登録/更新</button>
         </div>
         <div id="gameTabs" class="game-tabs"></div>
         <div id="sceneChips" class="scene-chips"></div>
+
+        <div class="manual-register">
+          <div class="section-head">
+            <h3>画面から登録</h3>
+          </div>
+
+          <div class="manual-grid">
+            <label>
+              title
+              <input id="manualTitle" type="text" placeholder="ELDEN RING - ボス戦" />
+            </label>
+            <label>
+              gameTitle
+              <input id="manualGameTitle" type="text" placeholder="ELDEN RING" />
+            </label>
+            <label>
+              scene
+              <input id="manualScene" type="text" placeholder="ボス戦" />
+            </label>
+          </div>
+
+          <p class="hint">setId と route id は保存時に自動採番されます。</p>
+
+          <div class="route-head">
+            <h4>routes</h4>
+            <button id="addRouteRowBtn" class="btn ghost" type="button">ルート行を追加</button>
+          </div>
+
+          <div id="manualRoutes" class="routes-list"></div>
+
+          <p id="manualValidationResult" class="validation">入力待ち</p>
+
+          <div class="dialog-actions">
+            <button id="manualResetBtn" class="btn ghost" type="button">入力クリア</button>
+            <button id="manualSaveBtn" class="btn primary" type="button">このセットを保存</button>
+          </div>
+        </div>
       </section>
 
-      <section class="main-grid">
+      <section id="voicePanel" class="main-grid tab-panel" data-panel="voice" hidden>
         <article class="panel voice-panel">
           <h2>音声認識</h2>
           <div class="voice-controls">
@@ -42,6 +86,10 @@
           </div>
           <p id="speechStatus" class="status idle">待機中</p>
           <p id="speechHint" class="hint">Chrome / Edge で利用できます。</p>
+          <div class="live-box">
+            <label for="liveTranscript">リアルタイム認識</label>
+            <p id="liveTranscript">ここにリアルタイムで表示されます</p>
+          </div>
         </article>
 
         <article class="panel result-panel">
@@ -79,7 +127,7 @@
         </article>
       </section>
 
-      <section class="panel log-panel">
+      <section id="logsPanel" class="panel log-panel tab-panel" data-panel="logs" hidden>
         <div class="section-head">
           <h2>実行ログ</h2>
           <div class="log-actions">
@@ -99,6 +147,27 @@
               </tr>
             </thead>
             <tbody id="logTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="catalogPanel" class="panel tab-panel" data-panel="catalog" hidden>
+        <div class="section-head">
+          <h2>登録セット一覧</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>setId</th>
+                <th>title</th>
+                <th>gameTitle</th>
+                <th>scene</th>
+                <th>routes</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="setListBody"></tbody>
           </table>
         </div>
       </section>
@@ -130,6 +199,32 @@
       <tr>
         <td colspan="6" class="empty">ログはまだありません</td>
       </tr>
+    </template>
+
+    <template id="routeRowTemplate">
+      <div class="route-row">
+        <label>
+          keywords(カンマ区切り)
+          <input class="route-keywords" type="text" placeholder="ボス攻略, 倒し方" />
+        </label>
+        <label>
+          url
+          <input class="route-url" type="text" placeholder="https://example.com/guide" />
+        </label>
+        <label>
+          riskLevel
+          <select class="route-risk">
+            <option value="low">low</option>
+            <option value="medium">medium</option>
+            <option value="high">high</option>
+          </select>
+        </label>
+        <label class="route-enabled-wrap">
+          <input class="route-enabled" type="checkbox" checked />
+          enabled
+        </label>
+        <button class="btn ghost route-remove" type="button">削除</button>
+      </div>
     </template>
 
     <script type="module" src="./src/main.js"></script>
